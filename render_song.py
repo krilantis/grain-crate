@@ -236,31 +236,46 @@ def bass_root(chord: dict, octave: int) -> int:
     return m
 
 
+def bass_events(pattern: str, root: int) -> list[tuple[int, int]]:
+    """Bass pattern as (16th step, midi note). Note lengths are derived from the gap to the next onset."""
+    if pattern == "offbeat8":
+        return [(s, root) for s in (2, 6, 10, 14)]
+    if pattern == "eighths":
+        return [(s, root) for s in range(0, 16, 2)]
+    if pattern == "16ths":
+        return [(s, root if s % 4 != 3 else root + 12) for s in range(16)]
+    if pattern == "gallop":
+        ev = []
+        for beat in range(4):
+            ev += [(beat * 4, root), (beat * 4 + 2, root), (beat * 4 + 3, root)]
+        return ev
+    return [(0, root)]
+
+
 def render_bass(mix: Mix, timeline: list[dict], src: np.ndarray, f0: float, gain=1.25):
     for sec in timeline:
         b = sec["bass"]
         if not b["enabled"]:
             continue
         step_s = sec["bar_s"] / 16
+        # Play the bass one octave above the planned octave (plans use octave 2, a 49-87 Hz sub
+        # range) so the fundamental sits around 98-175 Hz where small speakers can reproduce it.
+        octave = int(b["octave"]) + 1
         for bar, chord in enumerate(chord_sequence(sec)):
             bar_start = sec["start"] + bar * sec["bar_s"]
-            root = bass_root(chord, b["octave"])
-            pat = b["pattern"]
-            if pat == "offbeat8":
-                events = [(s, root, 1.6) for s in (2, 6, 10, 14)]
-            elif pat == "eighths":
-                events = [(s, root, 1.7) for s in range(0, 16, 2)]
-            elif pat == "16ths":
-                events = [(s, root if s % 4 != 3 else root + 12, 0.85) for s in range(16)]
-            elif pat == "gallop":
-                events = []
-                for beat in range(4):
-                    events += [(beat * 4, root, 1.6), (beat * 4 + 2, root, 0.85), (beat * 4 + 3, root, 0.85)]
-            else:
-                events = [(0, root, 15.0)]
-            for st, note, dur_steps in events:
-                dur = dur_steps * step_s
-                y = pitched_note(src, f0, note, dur, attack=0.004, release=min(0.05, dur * 0.4))
+            root = bass_root(chord, octave)
+            ev = bass_events(b["pattern"], root)
+            sustained = b["pattern"] not in ("offbeat8", "eighths", "16ths", "gallop")
+            for i, (st, note) in enumerate(ev):
+                # Note length: ring until just before the next onset (small gap keeps notes defined).
+                gap_steps = (ev[i + 1][0] - st) if i + 1 < len(ev) else (16 - st)
+                if sustained:
+                    dur = 15.0 * step_s
+                    release = 0.08
+                else:
+                    dur = max(0.05, gap_steps * step_s * 0.80)
+                    release = min(0.035, dur * 0.3)
+                y = pitched_note(src, f0, note, dur, attack=0.004, release=release)
                 mix.add("bass", bar_start + st * step_s, y, gain, 0.0)
 
 
@@ -444,9 +459,9 @@ def render(plan: dict, name: str) -> dict:
     pad_section_envelope(mix, timeline)
 
     beat = 60.0 / plan["bpm"]
-    bass = lowpass(highpass(mix.buses["bass"], 35), 1200)
-    # light saturation adds harmonics so the bass reads on small phone speakers
-    bass = np.tanh(bass * 2.2) / 1.6
+    bass = lowpass(highpass(mix.buses["bass"], 45), 1600)
+    # saturation adds upper harmonics so the bass reads as a defined note on small phone speakers
+    bass = np.tanh(bass * 2.0) / 1.5
     pad = highpass(mix.buses["pad"], 160)
     arp = highpass(mix.buses["arp"], 220)
     drums = mix.buses["drums"]
@@ -543,50 +558,79 @@ def verify(plan: dict, wav: Path) -> dict:
 
 
 
+def bass_check_events(pattern: str, root: int) -> list[tuple[int, int]]:
+    """Same bass onsets and notes the renderer plays, as (16th step, midi note)."""
+    if pattern == "offbeat8":
+        return [(s, root) for s in (2, 6, 10, 14)]
+    if pattern == "eighths":
+        return [(s, root) for s in range(0, 16, 2)]
+    if pattern == "16ths":
+        return [(s, root if s % 4 != 3 else root + 12) for s in range(16)]
+    if pattern == "gallop":
+        ev = []
+        for beat in range(4):
+            ev += [(beat * 4, root), (beat * 4 + 2, root), (beat * 4 + 3, root)]
+        return ev
+    return [(0, root)]
+
+
 def check_bass_roots(plan: dict, y: np.ndarray, sr: int, timeline: list) -> dict:
-    """Template check: in offbeat windows of bass bars, correlate the low-band spectrum
-    (log frequency) with harmonic templates of each pitch class; report how often the
-    chord root (or its octave) wins. Template matching is robust to kick tail bleed."""
+    """Onset-aligned template check. For every bass note the plan plays, take a window that
+    starts just after that note onset and lasts until the next bass onset (at least 120 ms),
+    and correlate its low-band log-frequency spectrum with harmonic templates of each pitch
+    class. The per-note scores are summed over the bar, and the bar counts as correct when the
+    chord root (or its octave) wins. Aligning to the actual onsets reads short 16th and gallop
+    notes correctly, which fixed offbeat windows did not."""
     low = sosfilt(butter(4, 400, "lowpass", fs=sr, output="sos"), y)
-    grid = np.geomspace(30.0, 400.0, 240)
+    grid = np.geomspace(30.0, 600.0, 300)
     templates = {}
     for pc in range(12):
         t = np.zeros_like(grid)
-        for midi in range(24, 60):
+        for midi in range(24, 72):
             if midi % 12 != pc:
                 continue
             f0 = 440.0 * 2 ** ((midi - 69) / 12)
-            for h, amp in ((1, 1.0), (2, 0.6), (3, 0.4), (4, 0.25)):
+            for h, amp in ((1, 1.0), (2, 0.6), (3, 0.4), (4, 0.25), (5, 0.15)):
                 t += amp * np.exp(-0.5 * (np.log2(grid / (f0 * h)) / 0.025) ** 2)
         templates[pc] = t / (np.linalg.norm(t) + 1e-9)
     ok = total = 0
+    notes_ok = notes_total = 0
     details = []
     for sec in timeline:
         if not sec["bass"]["enabled"]:
             continue
         step = sec["bar_s"] / 16
+        octave = int(sec["bass"]["octave"]) + 1  # renderer plays the bass one octave up
         sec_ok = sec_n = 0
         for b, chord in enumerate(chord_sequence(sec)):
             bs = sec["start"] + b * sec["bar_s"]
+            ev = bass_check_events(sec["bass"]["pattern"], bass_root(chord, octave))
+            starts = [bs + st * step for st, _ in ev]
             scores = np.zeros(12)
-            for st in (2, 6, 10, 14):
-                a = bs + st * step + 0.03
-                seg = low[int(a * sr): int((a + step * 1.2) * sr)]
-                if len(seg) < 512:
+            for i, (st, note) in enumerate(ev):
+                t0 = bs + st * step
+                t1 = starts[i + 1] if i + 1 < len(starts) else bs + sec["bar_s"]
+                a = t0 + 0.015
+                w = max(0.12, t1 - t0)
+                seg = low[int(a * sr): int((a + w) * sr)]
+                if len(seg) < 256:
                     continue
                 S = np.abs(np.fft.rfft(seg * np.hanning(len(seg)), n=len(seg) * 8))
                 f = np.fft.rfftfreq(len(seg) * 8, 1 / sr)
                 Sg = np.interp(grid, f, S)
                 Sg = Sg / (np.linalg.norm(Sg) + 1e-9)
-                for pc in range(12):
-                    scores[pc] += float(np.dot(Sg, templates[pc]))
+                note_scores = np.array([float(np.dot(Sg, templates[pc])) for pc in range(12)])
+                scores += note_scores
+                notes_ok += int(int(np.argmax(note_scores)) == note % 12)
+                notes_total += 1
             root = chord_root_pc(chord)
             sec_ok += int(int(np.argmax(scores)) == root)
             sec_n += 1
         ok += sec_ok
         total += sec_n
         details.append({"section": sec["name"], "bars_ok": str(sec_ok) + "/" + str(sec_n)})
-    return {"bars_ok": str(ok) + "/" + str(total), "sections": details}
+    return {"bars_ok": str(ok) + "/" + str(total), "notes_ok": str(notes_ok) + "/" + str(notes_total),
+            "method": "onset-aligned windows per bass note", "sections": details}
 
 
 def main():
