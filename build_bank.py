@@ -112,7 +112,7 @@ def fetch_from_drive(src: str, drive_remote: str | None) -> Path:
             else:
                 sys.exit("A Drive folder link needs the name of your configured rclone Drive remote. "
                          "Pass --drive-remote NAME (configured Drive remotes found: "
-                         + (", ".join(drives) if drives else "none") + ")." + RCLONE_HELP.format(problem="maybe not configured"))
+                         + (", ".join(drives) if drives else "none") + ")." + RCLONE_HELP.format(problem="not configured for Google Drive"))
         if name not in remotes:
             sys.exit(f"rclone remote '{name}' is not configured." + RCLONE_HELP.format(problem="not configured for this remote"))
         remote_src = f"{name},root_folder_id={fid}:"

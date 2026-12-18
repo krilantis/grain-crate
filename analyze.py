@@ -329,9 +329,7 @@ def main():
     samples_dir.mkdir(parents=True, exist_ok=True)
     tmp_dir.mkdir(parents=True, exist_ok=True)
 
-    # Clear old samples if rebuilding
-    for old in samples_dir.glob("*.mp3"):
-        old.unlink()
+    # Clear old temp wavs; old samples are only replaced after the new bank passes its checks
     for old in tmp_dir.glob("*.wav"):
         old.unlink()
 
@@ -407,6 +405,10 @@ def main():
         print(f"ERROR: Too few samples kept ({len(kept_all)}). Add more sustained, pitched audio, "
               "raise --max-windows, or lower --min-samples.", file=sys.stderr)
         sys.exit(1)
+
+    # Clear old samples now that the rebuild is going ahead
+    for old in samples_dir.glob("*.mp3"):
+        old.unlink()
 
     # Cap to target_max while preserving genre diversity
     if len(kept_all) > args.target_max:
