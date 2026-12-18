@@ -412,6 +412,11 @@ class GrainCrateHandler(SimpleHTTPRequestHandler):
         self.wfile.write(raw)
 
     def do_GET(self):
+        if self.path.split("?")[0] == "/data/manifest.json" and not (WEB_DIR / "data" / "manifest.json").is_file():
+            # No sound bank built yet: return an empty map (200) so the page shows its empty state without a 404.
+            self.send_json(200, {"version": 1, "name": "Grain Crate", "grid_cols": 1, "grid_rows": 1,
+                                 "samples": [], "empty": True})
+            return
         if self.path == "/api/brain/status":
             configured = bool(os.environ.get("SYNTHETIC_API_KEY", "").strip())
             self.send_json(200, {

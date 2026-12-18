@@ -1107,12 +1107,13 @@ async function init() {
   }
 
   const resp = await fetch("data/manifest.json");
-  if (!resp.ok) {
+  const manifestData = resp.ok ? await resp.json() : null;
+  if (!manifestData || manifestData.empty || !manifestData.samples || !manifestData.samples.length) {
     showEmptyBank();
     window.__grainCrate = { state, audio, ensureAudio, noteOn, noteOff, playChord, stopActiveChord, recomputePool, runBrain, emptyBank: true };
     return;
   }
-  const manifest = await resp.json();
+  const manifest = manifestData;
   state.manifest = manifest;
   for (const s of manifest.samples) {
     state.gridLookup.set(s.gx + "," + s.gy, s);
