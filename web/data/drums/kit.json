@@ -1,0 +1,34 @@
+{
+  "sr": 44100,
+  "banks": {
+    "clean": {
+      "kick": [
+        "data/drums/clean_kick_0.wav",
+        "data/drums/clean_kick_1.wav",
+        "data/drums/clean_kick_2.wav",
+        "data/drums/clean_kick_3.wav"
+      ],
+      "snare": [
+        "data/drums/clean_snare_0.wav",
+        "data/drums/clean_snare_1.wav",
+        "data/drums/clean_snare_2.wav"
+      ],
+      "clap": [
+        "data/drums/clean_clap_0.wav",
+        "data/drums/clean_clap_1.wav",
+        "data/drums/clean_clap_2.wav"
+      ],
+      "hat_closed": [
+        "data/drums/clean_hat_closed_0.wav",
+        "data/drums/clean_hat_closed_1.wav",
+        "data/drums/clean_hat_closed_2.wav"
+      ],
+      "hat_open": [
+        "data/drums/clean_hat_open_0.wav",
+        "data/drums/clean_hat_open_1.wav",
+        "data/drums/clean_hat_open_2.wav"
+      ]
+    }
+  },
+  "default_bank": "clean"
+}

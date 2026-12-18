@@ -1,0 +1,23 @@
+.venv/
+.venv-dac/
+__pycache__/
+*.pyc
+
+# your own sound bank (built with build_bank.py), never committed
+web/data/manifest.json
+web/data/samples/
+web/data/ai-sounds/
+web/data/drums/stems_*
+latents/
+.cache/
+
+# generated output
+renders/
+input/
+demo/
+models/
+
+# local extras
+previews/
+promo/
+*.env

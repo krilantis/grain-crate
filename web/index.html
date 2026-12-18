@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Grain Crate — Granular Sample Map Instrument</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27><rect width=%2732%27 height=%2732%27 rx=%278%27 fill=%27%230b0e14%27/><circle cx=%2716%27 cy=%2716%27 r=%279%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%273%27/></svg>" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <h1>GRAIN CRATE</h1>
+        <span id="stats-pill" class="pill">Loading map…</span>
+      </div>
+      <div class="top-actions">
+        <button id="btn-hold" class="btn btn-ghost" title="Hold / Sustain notes (Space)">Hold</button>
+        <button id="btn-panic" class="btn btn-ghost" title="Stop all notes">Stop</button>
+      </div>
+    </header>
+
+    <section class="brain-bar" aria-label="AI Brain">
+      <div class="brain-row">
+        <span class="brain-badge" id="brain-badge" title="Powered by DeepSeek V4.1 Flash 1214">AI Brain</span>
+        <input
+          id="brain-input"
+          type="text"
+          placeholder='Describe a sound… e.g. "dark airy pad in D minor, slow chords"'
+          autocomplete="off"
+        />
+        <button id="btn-mic" class="btn btn-icon" title="Voice prompt (Speech-to-Text)" aria-label="Voice prompt">🎤</button>
+        <button id="btn-brain-go" class="btn btn-accent">Go</button>
+        <button id="btn-brain-evolve" class="btn btn-secondary" title="Subtly mutate current patch">Evolve</button>
+        <button id="btn-brain-surprise" class="btn btn-secondary" title="Generate an unexpected patch">Surprise</button>
+      </div>
+      <div id="brain-banner" class="brain-banner hidden">
+        <div class="brain-banner-text">
+          <strong id="brain-title"></strong>
+          <span id="brain-explanation"></span>
+          <div id="brain-diff" class="brain-diff"></div>
+        </div>
+        <div class="brain-banner-actions">
+          <button id="btn-brain-undo" class="btn btn-ghost btn-sm">Undo</button>
+          <button id="btn-brain-dismiss" class="btn btn-ghost btn-sm" aria-label="Dismiss">✕</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- AI Song Maker: arranger brain + latent sound tool + offline server render -->
+    <section class="song-bar" aria-label="AI Song Maker">
+      <div class="song-row">
+        <span class="brain-badge song-badge">Make song</span>
+        <input
+          id="song-input"
+          type="text"
+          placeholder='Describe a song… e.g. "dark trance with a build and a drop"'
+          autocomplete="off"
+        />
+        <button id="btn-song-make" class="btn btn-accent">Make song</button>
+      </div>
+      <div id="song-result" class="song-result hidden">
+        <div id="song-status" class="song-status"></div>
+        <audio id="song-audio" controls preload="none"></audio>
+        <div class="song-links">
+          <a id="song-mp3" class="btn btn-ghost btn-sm" download>Download MP3</a>
+          <a id="song-wav" class="btn btn-ghost btn-sm" download>Download WAV</a>
+        </div>
+        <p id="song-summary" class="song-summary"></p>
+      </div>
+    </section>
+
+    <main class="workspace">
+      <section class="map-panel">
+        <div class="map-wrap" id="map-wrap">
+          <canvas id="map-canvas"></canvas>
+        </div>
+        <div class="map-footer">
+          <div id="sample-info" class="sample-info">Tap any tile to preview · Drag circles to shape the grain pool</div>
+          <div class="circle-bar">
+            <div class="circle-pills">
+              <button class="circle-pill active" data-circle="0"><span class="dot c0"></span>C1</button>
+              <button class="circle-pill" data-circle="1"><span class="dot c1"></span>C2</button>
+              <button class="circle-pill" data-circle="2"><span class="dot c2"></span>C3</button>
+            </div>
+            <label class="inline-slider">
+              <span>Size</span>
+              <input id="ctrl-radius" type="range" min="0.07" max="0.34" step="0.005" value="0.16" />
+            </label>
+            <button id="btn-breathe" class="btn btn-ghost btn-sm" title="Slow sine wave circle breathing">Breathe</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="controls-panel">
+        <div class="control-group">
+          <div class="group-header">
+            <h2>Grain Engine</h2>
+            <div class="mode-pills" id="mode-pills">
+              <button class="mode-pill active" data-mode="blend">Blend</button>
+              <button class="mode-pill" data-mode="swarm">Swarm</button>
+              <button class="mode-pill" data-mode="chop">Chop</button>
+            </div>
+          </div>
+          <div class="sliders-grid">
+            <label class="slider-item">
+              <div class="slider-head"><span>Grain Size</span><output id="val-size">140 ms</output></div>
+              <input id="ctrl-size" type="range" min="25" max="340" step="1" value="140" />
+            </label>
+            <label class="slider-item">
+              <div class="slider-head"><span>Density</span><output id="val-density">22 /s</output></div>
+              <input id="ctrl-density" type="range" min="5" max="55" step="1" value="22" />
+            </label>
+            <label class="slider-item">
+              <div class="slider-head"><span>Jitter</span><output id="val-jitter">35%</output></div>
+              <input id="ctrl-jitter" type="range" min="0" max="1" step="0.01" value="0.35" />
+            </label>
+            <label class="slider-item">
+              <div class="slider-head"><span>Spread</span><output id="val-spread">70%</output></div>
+              <input id="ctrl-spread" type="range" min="0" max="1" step="0.01" value="0.70" />
+            </label>
+            <label class="slider-item">
+              <div class="slider-head"><span>Attack</span><output id="val-attack">120 ms</output></div>
+              <input id="ctrl-attack" type="range" min="8" max="1500" step="2" value="120" />
+            </label>
+            <label class="slider-item">
+              <div class="slider-head"><span>Release</span><output id="val-release">700 ms</output></div>
+              <input id="ctrl-release" type="range" min="40" max="3000" step="10" value="700" />
+            </label>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <div class="group-header">
+            <h2>Space &amp; Output</h2>
+          </div>
+          <div class="sliders-grid">
+            <label class="slider-item">
+              <div class="slider-head"><span>Reverb</span><output id="val-reverb">38%</output></div>
+              <input id="ctrl-reverb" type="range" min="0" max="0.90" step="0.01" value="0.38" />
+            </label>
+            <label class="slider-item">
+              <div class="slider-head"><span>Delay Mix</span><output id="val-delay-mix">22%</output></div>
+              <input id="ctrl-delay-mix" type="range" min="0" max="0.75" step="0.01" value="0.22" />
+            </label>
+            <label class="slider-item">
+              <div class="slider-head"><span>Delay Time</span><output id="val-delay-time">360 ms</output></div>
+              <input id="ctrl-delay-time" type="range" min="0.08" max="0.85" step="0.01" value="0.36" />
+            </label>
+            <label class="slider-item">
+              <div class="slider-head"><span>Feedback</span><output id="val-delay-fb">36%</output></div>
+              <input id="ctrl-delay-fb" type="range" min="0" max="0.75" step="0.01" value="0.36" />
+            </label>
+            <label class="slider-item">
+              <div class="slider-head"><span>Volume</span><output id="val-volume">80%</output></div>
+              <input id="ctrl-volume" type="range" min="0" max="1" step="0.01" value="0.80" />
+            </label>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <section class="play-deck">
+      <div class="chord-strip">
+        <div class="chord-controls">
+          <button id="btn-prog-play" class="btn btn-accent btn-sm">▶ Play Chords</button>
+          <span id="prog-bpm" class="pill pill-dim">82 BPM</span>
+        </div>
+        <div id="chord-pads" class="chord-pads"></div>
+        <div class="octave-controls">
+          <button id="btn-oct-down" class="btn btn-ghost btn-sm" title="Octave Down (Z)">Oct −</button>
+          <span id="oct-label" class="pill pill-dim">C4</span>
+          <button id="btn-oct-up" class="btn btn-ghost btn-sm" title="Octave Up (X)">Oct +</button>
+        </div>
+      </div>
+      <div id="keyboard" class="keyboard" aria-label="Playable keyboard"></div>
+    </section>
+  </div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
